@@ -1,0 +1,4 @@
+g++ -O0 -std=c++17 main.cpp -o main & main.exe
+g++ -O2 -std=c++17 main.cpp -o main & main.exe
+
+g++ -O0 -std=c++17 main.cpp -o main ; .\main.exe
