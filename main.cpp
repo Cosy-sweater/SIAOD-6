@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <sstream>
+#include <limits>
 
 using namespace std;
 
@@ -12,100 +13,110 @@ struct Corp {
 };
 
 class HashTable {
-    vector<Corp> records;
-    vector<vector<size_t>> table;
+    vector<Corp> table;
     size_t elementCount = 0;
 
     private:
-        void createSlots(size_t size) {
-            if (table.size() >= size) return;
-            for (int i=table.size(); i<size; ++i) {
-                table.push_back({});
-            }
-        }
-
         size_t hashLicense(const long long& license, size_t size) {
             return license % size;
         }
 
         void rehash() {
             size_t newSize = table.size() * 2;
-            table.clear();
-            createSlots(newSize);
+            vector<Corp> oldTable = table;
 
-            for (size_t i = 0; i < records.size(); ++i) {
-                size_t hash = hashLicense(records[i].license, newSize);
+            table.assign(newSize, Corp{-1, "", ""});
+            elementCount = 0;
 
-                table[hash].push_back(i);
+            for (const Corp& corp : oldTable) {
+                if (corp.license != -1)
+                    insert(corp);
             }
         }
 
     public:
-        HashTable() { createSlots(8); }
+        HashTable() {
+            table.assign(8, Corp{-1, "", ""});
+        }
 
         void insert(const Corp& corp) {
             if (search(corp.license))
                 return;
-            if (static_cast<double>(elementCount + 1) / table.size() > 0.75) {
-                cout << "Превышено заполнение таблицы; размер увеличен до " << table.size() * 2 << endl;
+
+            if (static_cast<double>(elementCount + 1) / table.size() >= 0.75) {
+                cout << "Превышено заполнение таблицы; размер увеличен до "
+                    << table.size() * 2 << endl;
                 rehash();
             }
-            records.push_back(corp);
+
             size_t hash = hashLicense(corp.license, table.size());
-            table[hash].push_back(records.size()-1);
-            ++elementCount;
+
+            for (size_t i = 0; i < table.size(); ++i) {
+                size_t index = (hash + i * i) % table.size();
+
+                if (table[index].license == -1) {
+                    table[index] = corp;
+                    ++elementCount;
+                    return;
+                }
+
+                if (i == 0)
+                    cout << "Обнаружена коллизия для хэша " << hash << endl;
+
+                cout << "Смещение " << i * i << endl;
+            }
         }
 
-        int remove(long long license) { // 0, 1 - не найдено
+        int remove(long long license) { // 0 - удалён, 1 - не найден
             size_t hash = hashLicense(license, table.size());
 
-            for (size_t j = 0; j < table[hash].size(); ++j) {
-                size_t recordIndex = table[hash][j];
+            for (size_t i = 0; i < table.size(); ++i) {
+                size_t index = (hash + i * i) % table.size();
 
-                if (records[recordIndex].license == license) {
-                    table[hash].erase(table[hash].begin() + j);
+                if (table[index].license == -1)
+                    return 1;
 
-                    records.erase(records.begin() + recordIndex);
-
-                    for (auto& bucket : table) {
-                        for (size_t& index : bucket) {
-                            if (index > recordIndex)
-                                --index;
-                        }
-                    }
-
+                if (table[index].license == license) {
+                    table[index] = Corp{-1, "", ""};
                     --elementCount;
                     return 0;
                 }
             }
+
             return 1;
         }
 
         const Corp* search(long long license) {
             size_t hash = hashLicense(license, table.size());
-            const vector<size_t>& targets = table[hash];
 
-            for (size_t target : targets) {
-                if (records[target].license == license)
-                    return &records[target];
+            for (size_t i = 0; i < table.size(); ++i) {
+                size_t index = (hash + i * i) % table.size();
+
+                if (table[index].license == -1)
+                    return nullptr;
+
+                if (table[index].license == license)
+                    return &table[index];
             }
 
             return nullptr;
         }
 
         void print() {
-            int index = 0;
-            for (const vector<size_t>& i: table) {
-                cout << index++ << ":\n\t";
-                for (size_t j: i) {
-                    cout << "Номер лицензии: " << records[j].license << "\n\t";
-                    cout << "Название организации: " << records[j].name << "\n\t";
-                    cout << "Основатель: " << records[j].founder << "\n\n\t";
+            for (size_t i = 0; i < table.size(); ++i) {
+                cout << i << ":\n\t";
+
+                if (table[i].license != -1) {
+                    cout << "Номер лицензии: " << table[i].license << "\n\t";
+                    cout << "Название организации: " << table[i].name << "\n\t";
+                    cout << "Основатель: " << table[i].founder << "\n\n\t";
                 }
+
                 cout << "---------------------------------\n";
             }
         }
 };
+
 
 void autoFill(HashTable& table) {
     vector<Corp> sample = {
@@ -135,6 +146,7 @@ void addElement(HashTable* table) {
         cout << "Указанный номер лицензии уже занят компанией '" << table->search(license)->name << "'\n";
         return;
     }
+    cin.ignore(numeric_limits<std::streamsize>::max(), '\n');
     cout << "\tВведите название организации: ";
     getline(cin, name);
     cout << "\tВведите имя основателя: ";
@@ -156,8 +168,9 @@ void eraseElement(HashTable* table) {
     cin >> license;
     if(table->remove(license)) {
         cout << "Номер лицензии не найден\n";
+    } else {
+        cout << "Запись удалена\n";
     }
-    cout << "Запись удалена\n";
 }
 
 void findElement(HashTable* table) {
